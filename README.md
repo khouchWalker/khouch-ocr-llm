@@ -1,429 +1,235 @@
-# AI Receipt OCR Engine
+# Smart Receipt & Expense Assistant
 
-An AI-powered receipt processing service built with **FastAPI** and **Qwen3-VL-32B** via **OpenRouter**. The system extracts structured receipt information directly from receipt images without using traditional OCR engines such as Tesseract.
+A FastAPI-powered backend for scanning receipts, tracking expenses, and getting AI-driven financial insights — with OCR receipt parsing, Khmer voice-to-text input, automatic categorization, spending charts, PDF report generation, and an AI assistant for recommendations.
 
-The extracted data can also be analyzed to predict the most appropriate expense category based on a list of allowed categories.
+## ✨ Features
 
----
+- **Receipt OCR** — Upload a photo of a receipt and extract line items, totals, and merchant info automatically.
+- **Voice-to-Text (Khmer)** — Log expenses by voice using a fine-tuned `whisper-small-khmer-v2` (CTranslate2) model.
+- **AI Assistant** — Ask natural-language questions about your spending, powered by an Ollama-backed LLM client.
+- **Smart Categorization** — Automatic transaction categorization with a dedicated category service and API.
+- **Spending Charts** — Generate category/expense breakdown charts (matplotlib) from transaction data.
+- **PDF Reports** — Render Jinja2 HTML templates into downloadable PDF reports (Playwright).
+- **Recommendations** — Personalized savings/budgeting recommendations based on transaction history.
+- **PostgreSQL Storage** — Persistent storage via SQLAlchemy + asyncpg/psycopg2.
 
-## Features
+## 🧱 Tech Stack
 
-- 📷 AI-powered receipt understanding
-- 🤖 Qwen3-VL-32B vision-language model
-- 🤖 qwen/qwen-2.5-7b-instruct for category prediction
-- 🌐 OpenRouter API integration
-- 🌏 Khmer and English receipt support
-- 📄 Structured JSON extraction
-- 🏷️ Expense category prediction
-- ⚡ FastAPI REST API
-- 📚 Interactive Swagger API documentation
+| Layer          | Technology                                      |
+|----------------|--------------------------------------------------|
+| API Framework  | FastAPI, Starlette, Uvicorn                       |
+| Database       | PostgreSQL (SQLAlchemy, asyncpg, psycopg2-binary) |
+| Validation     | Pydantic v2, pydantic-settings                    |
+| OCR            | Pillow / pillow-heif based image pipeline         |
+| Speech-to-Text | faster-whisper (CTranslate2), Khmer fine-tuned model |
+| AI Assistant   | OpenRouter API (Qwen 2.5 7B text, Qwen3-VL 32B vision) |
+| PDF Generation | Playwright + Jinja2 HTML templates                |
+| Charts         | Matplotlib                                        |
+| Frontend Build | Tailwind CSS (CLI/Node), PostCSS pipeline          |
+| Container      | Docker, docker-compose                            |
+| Task Runner    | Justfile                                          |
 
----
-
-## Technology Stack
-
-| Component | Technology |
-|-----------|------------|
-| Backend | FastAPI |
-| AI Model | Qwen3-VL-32B |
-| AI Provider | OpenRouter |
-| Validation | Pydantic |
-| HTTP Client | httpx |
-| Image Processing | Pillow |
-| Server | Uvicorn |
-
----
-
-## Architecture
+## 📂 Project Structure
 
 ```
-                +--------------------+
-                |      Client        |
-                +---------+----------+
-                          |
-                          |
-                 Upload Receipt Image
-                          |
-                          ▼
-                +--------------------+
-                |      FastAPI       |
-                +---------+----------+
-                          |
-          Image Validation & Processing
-                          |
-                          ▼
-                +--------------------+
-                |    OpenRouter API  |
-                +---------+----------+
-                          |
-                 Qwen3-VL-32B Model
-                          |
-                          ▼
-              Structured Receipt JSON
-                          |
-                          ▼
-              Category Prediction Engine
-                          |
-                          ▼
-                    JSON Response
+.
+├── Dockerfile
+├── Justfile
+├── docker-compose.yml
+├── requirements.txt
+├── package.json / package-lock.json      # Tailwind CSS build
+├── input.css                             # Tailwind entry point
+├── fonts/
+│   └── NotoSansKhmer.ttf                 # Khmer font for PDF reports
+├── whisper-small-khmer-v2-ct2/           # CTranslate2 Whisper model (Khmer)
+├── charts/                               # Generated chart images
+├── generated_pdfs/                       # Generated PDF reports
+├── uploads/                              # Uploaded receipt images
+└── app/
+    ├── main.py                           # FastAPI app entrypoint
+    ├── db.py                             # Database session/engine
+    ├── models.py                         # SQLAlchemy ORM models
+    ├── crud.py                           # Database CRUD operations
+    ├── core/
+    │   ├── config.py                     # App settings
+    │   ├── language.py                   # i18n / Khmer language helpers
+    │   └── security.py                   # Auth/security utilities
+    ├── api/
+    │   ├── assistant_router.py           # AI assistant endpoints
+    │   ├── category_router.py            # Category management endpoints
+    │   ├── chart_service.py              # Chart generation endpoints
+    │   ├── pdf.py                        # PDF report endpoints
+    │   ├── receipt.py                    # Receipt upload/OCR endpoints
+    │   ├── recommendation_router.py      # Spending recommendation endpoints
+    │   └── voice_to_text.py              # Voice-to-text (Whisper) endpoints
+    ├── services/
+    │   ├── assistant_service.py
+    │   ├── category_service.py
+    │   ├── chart_service.py
+    │   ├── ocr_service.py
+    │   ├── ollama_client.py
+    │   ├── pdf_service.py
+    │   ├── recommendation_service.py
+    │   ├── voice_service.py
+    │   └── whisper_service.py
+    ├── schemas/
+    │   ├── assistant.py
+    │   ├── common.py
+    │   ├── financial.py
+    │   ├── pdf_schema.py
+    │   ├── product.py
+    │   ├── receipt.py
+    │   ├── recommendation.py
+    │   └── transaction.py
+    ├── static/css/
+    │   └── output.css                    # Compiled Tailwind CSS
+    ├── templates/
+    │   └── report.html                   # PDF report template
+    └── utils/
+        └── image_helper.py
 ```
 
----
+## ✅ Prerequisites
 
-## Project Structure
+- Python 3.11+ (also compatible with 3.14 per included bytecode caches)
+- Node.js + npm (for Tailwind CSS build)
+- PostgreSQL database
+- [`just`](https://github.com/casey/just) task runner (optional but recommended — see `Justfile`)
+- Playwright browser binaries (for PDF generation)
 
-```
-app/
-├── api/
-│   ├── receipt.py
-│   ├── category.py
-│   ├── voice_to_text.py
-│   ├── assistant_router.py
-│   └── recommendation_router.py
-│
-├── core/
-│   ├── config.py
-│   └── security.py
-│
-├── schemas/
-│   ├── receipt.py
-│   └── category.py
-│
-├── services/
-│   ├── receipt_service.py
-│   ├── category_service.py
-│   ├── voice_service.py
-│   └── openrouter_client.py
-│
-├── utils/
-│
-└── main.py
-```
+## 🚀 Getting Started
 
----
-
-## Prerequisites
-
-- Python 3.11+
-- OpenRouter API Key
-
----
-
-## Installation
-
-Clone the repository
+### 1. Clone & install Python dependencies
 
 ```bash
-git clone <repository-url>
-
-cd <repository-name>
-```
-
-Create a virtual environment
-
-```bash
+git clone <your-repo-url>
+cd <repo-folder>
 python -m venv .venv
-```
-
-Activate it
-
-macOS/Linux
-
-```bash
 source .venv/bin/activate
-```
-
-Windows
-
-```bash
-.venv\Scripts\activate
-```
-
-Install dependencies
-
-```bash
 pip install -r requirements.txt
+playwright install --with-deps chromium
 ```
 
----
+### 2. Install frontend (Tailwind CSS) dependencies
 
-## Environment Variables
+```bash
+npm install
+```
 
-Create a `.env` file.
+### 3. Configure environment variables
+
+Create a `.env` file in the project root:
 
 ```env
-DATABASE_URL=postgresql+asyncpg://user:password@localhost:5435/dbname
-OPENROUTER_API_KEY=your_api_key
-VISION_MODEL=qwen/qwen3-vl-32b-instruct
-INTERNAL_API_KEY=your_generated_secret
-CORS_ORIGINS=["*"]
-ENV=development
+DATABASE_URL=postgresql+asyncpg://<user>:<password>@localhost:5432/<db_name>
+OPENROUTER_API_KEY=sk-or-v1-...
+WHISPER_MODEL_PATH=./whisper-small-khmer-v2-ct2
+SECRET_KEY=change-me
 ```
 
-Generate a secure `INTERNAL_API_KEY`:
+> Adjust variable names to match what's read in `app/core/config.py`.
+
+### 4. Download the AI models
+
+This project relies on two local/self-hosted models that are **not** committed to git (they're too large) — you need to fetch them before first run.
+
+**a) Khmer Whisper speech-to-text model**
+
+The app expects a CTranslate2-converted Whisper model at `./whisper-small-khmer-v2-ct2/` (containing `config.json`, `model.bin`, `vocabulary.json`). Download it from Hugging Face:
 
 ```bash
-python -c "import secrets; print(secrets.token_urlsafe(32))"
+pip install -U "huggingface_hub[cli]"
+huggingface-cli download <your-org>/whisper-small-khmer-v2-ct2 \
+  --local-dir ./whisper-small-khmer-v2-ct2
 ```
 
----
+> Replace `<your-org>/whisper-small-khmer-v2-ct2` with the actual Hugging Face repo ID this model was published to. If you converted it yourself from a PyTorch checkpoint, use `ct2-transformers-converter` to produce this folder instead.
 
-## Running the Project
+**b) OpenRouter API access (AI assistant)**
+
+The assistant service (`app/services/ollama_client.py` — despite the filename, it now talks to [OpenRouter](https://openrouter.ai), not local Ollama) uses two hosted models:
+
+- `qwen/qwen3-vl-32b-instruct` — vision model (e.g., receipt image understanding)
+- `qwen/qwen-2.5-7b-instruct` — text model (e.g., assistant chat, recommendations)
+
+No local model download is needed for this part — just an API key:
+
+1. Create an account at [openrouter.ai](https://openrouter.ai) and generate an API key.
+2. Add it to your `.env`:
+
+```env
+OPENROUTER_API_KEY=sk-or-v1-...
+```
+
+The client raises a `RuntimeError` on startup if `OPENROUTER_API_KEY` is not set, so this is required, not optional.
+
+### 5. Build Tailwind CSS
 
 ```bash
-uvicorn app.main:app --reload --port 8081
+npx @tailwindcss/cli -i ./input.css -o ./app/static/css/output.css --watch
 ```
 
-Server:
+### 6. Run database migrations / initialize tables
 
-```
-http://localhost:8081
-```
+Ensure your PostgreSQL instance is running and reachable via `DATABASE_URL`, then let SQLAlchemy create tables on startup (or run your migration tool of choice).
 
-Swagger:
-
-```
-http://localhost:8081/docs
-```
-
-Health check:
-
-```
-http://localhost:8081/health
-```
-
----
-
-## API Endpoints
-
-### Scan Receipt
-
-```
-POST /api/v1/receipt/scan
-```
-
-Uploads a receipt image and returns structured receipt information.
-
-Supported formats:
-
-- JPG
-- JPEG
-- PNG
-- WEBP
-
----
-
-### Predict Category
-
-```
-POST /api/v1/category/predict
-```
-
-Predicts the most appropriate category using transaction information and a list of allowed categories.
-
----
-
-## Example Response
-
-```json
-{
-  "merchant": "Lucky Supermarket",
-  "date": "2026-07-30",
-  "time": "14:18",
-  "currency": "KHR",
-  "subtotal": 28500,
-  "tax": null,
-  "discount": null,
-  "total": 28500,
-  "payment_method": "ABA",
-  "items": [
-    {
-      "name": "Milk",
-      "quantity": 2,
-      "price": 6500
-    }
-  ]
-}
-```
-
----
-
-## Performance
-
-Typical processing time:
-
-| Step | Time |
-|------|------|
-| Image Upload | <0.5 sec |
-| AI Inference | 1–3 sec |
-| JSON Parsing | <0.1 sec |
-
-Average response time:
-
-**≈2–4 seconds**
-
-(depending on image quality and OpenRouter latency)
-
----
-
-## Integration Guide for Spring Boot (Backend-to-Backend)
-
-This service is called by Spring Boot as an internal service — not directly by browsers. All requests must be authenticated with a shared API key.
-
-### 1. Connection Details
-
-| Item | Value |
-|------|-------|
-| Base URL (local) | `http://localhost:8081` |
-| Base URL (prod) | *(internal service URL — provided separately)* |
-| Auth method | API Key via header |
-| Header name | `X-API-Key` |
-
-> The API key value is shared securely (not committed to any repo or chat) — request it from the backend owner.
-
-### 2. Authentication
-
-Every request under `/api/v1/**` requires the header:
-
-```
-X-API-Key: <shared-secret>
-```
-
-Requests missing or with an invalid key receive:
-
-```json
-// 401 Unauthorized
-{
-  "detail": "Invalid API key"
-}
-```
-
-The `/health` endpoint is the only exception — no auth required, safe for load balancer / readiness probes.
-
-### 3. Available Endpoints
-
-| Method | Endpoint | Purpose |
-|--------|----------|---------|
-| GET | `/health` | Liveness check (no auth) |
-| POST | `/api/v1/receipt/scan` | Upload receipt image, get structured JSON |
-| POST | `/api/v1/category/predict` | Predict expense category |
-| POST | `/api/v1/voice/*` | Voice-to-transaction extraction |
-| GET/POST | `/api/v1/assistant/*` | Assistant endpoints |
-| GET/POST | `/api/v1/recommendation/*` | Recommendation endpoints |
-
-Full schema and live testing: **`http://localhost:8081/docs`** (Swagger UI)
-Machine-readable spec for code/DTO generation: **`http://localhost:8081/openapi.json`**
-
-### 4. Example Request (curl)
+### 7. Run the app
 
 ```bash
-curl -X POST http://localhost:8081/api/v1/receipt/scan \
-  -H "X-API-Key: your-secret-here" \
-  -F "file=@receipt.jpg"
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### 5. Example Spring Boot Client (WebClient)
+Or via `just` (if a matching recipe is defined in the `Justfile`):
 
-```java
-@Configuration
-public class FastApiClientConfig {
-
-    @Value("${fastapi.base-url}")
-    private String baseUrl;
-
-    @Value("${fastapi.api-key}")
-    private String apiKey;
-
-    @Bean
-    public WebClient fastApiWebClient() {
-        return WebClient.builder()
-            .baseUrl(baseUrl)
-            .defaultHeader("X-API-Key", apiKey)
-            .build();
-    }
-}
+```bash
+just dev
 ```
 
-```yaml
-# application.yml
-fastapi:
-  base-url: http://localhost:8081
-  api-key: ${FASTAPI_INTERNAL_API_KEY}
+The API will be available at **http://localhost:8000**, with interactive docs at **http://localhost:8000/docs**.
+
+## 🐳 Running with Docker
+
+```bash
+docker-compose up --build
 ```
 
-```java
-@Service
-public class ReceiptClient {
+This builds the app from the `Dockerfile` and starts all services defined in `docker-compose.yml` (e.g., API + PostgreSQL).
 
-    private final WebClient webClient;
+## 📡 API Overview
 
-    public ReceiptClient(WebClient fastApiWebClient) {
-        this.webClient = fastApiWebClient;
-    }
+| Router                     | Purpose                                      |
+|-----------------------------|-----------------------------------------------|
+| `api/receipt.py`            | Upload receipt images, run OCR extraction     |
+| `api/voice_to_text.py`      | Transcribe Khmer voice notes into text        |
+| `api/category_router.py`    | Manage & auto-assign transaction categories   |
+| `api/recommendation_router.py` | Get personalized budgeting recommendations |
+| `api/assistant_router.py`   | Chat with the AI financial assistant          |
+| `api/pdf.py`                | Generate & download PDF expense reports       |
+| `api/chart_service.py`      | Generate spending/category charts             |
 
-    public ReceiptDto scanReceipt(MultipartFile file) {
-        MultipartBodyBuilder builder = new MultipartBodyBuilder();
-        builder.part("file", file.getResource());
+Full request/response schemas are defined under `app/schemas/`. See `/docs` for the live interactive API reference once the server is running.
 
-        return webClient.post()
-            .uri("/api/v1/receipt/scan")
-            .contentType(MediaType.MULTIPART_FORM_DATA)
-            .body(BodyInserters.fromMultipartData(builder.build()))
-            .retrieve()
-            .bodyToMono(ReceiptDto.class)
-            .block();
-    }
-}
-```
+## 🖨️ PDF Reports
 
-### 6. Error Response Format
+PDF reports are rendered from `app/templates/report.html` using Jinja2 and converted to PDF with Playwright. Output files are written to `generated_pdfs/`, and the `NotoSansKhmer.ttf` font is bundled under `fonts/` to correctly render Khmer text.
 
-All errors follow a consistent shape:
+## 🎙️ Voice-to-Text
 
-```json
-{
-  "detail": "message describing the error"
-}
-```
+Voice notes are transcribed using a locally hosted, CTranslate2-optimized Whisper model fine-tuned for Khmer (`whisper-small-khmer-v2-ct2/`), served via `faster-whisper` for low-latency inference without external API calls.
 
-| Status | Meaning |
-|--------|---------|
-| 401 | Missing/invalid `X-API-Key` |
-| 422 | Validation error (bad request body/params) |
-| 500 | Unhandled server error (logged server-side) |
+## 🗂️ Uploads & Generated Assets
 
-### 7. Timeouts (recommended on Spring's side)
+- `uploads/` — raw uploaded receipt images
+- `charts/` — generated chart images (e.g., `category_expense.png`)
+- `generated_pdfs/` — generated PDF reports
 
-AI inference (`/receipt/scan`) typically takes **2–4 seconds**. Configure client timeouts accordingly:
+These directories are runtime artifacts and can be safely cleared; consider adding them to `.gitignore` if not already excluded.
 
-```java
-HttpClient httpClient = HttpClient.create()
-    .responseTimeout(Duration.ofSeconds(10)); // buffer above the ~2-4s typical latency
+## 🧪 Development Notes
 
-WebClient.builder()
-    .clientConnector(new ReactorClientHttpConnector(httpClient))
-    ...
-```
+- Compiled `__pycache__` directories are safe to delete; they're regenerated automatically.
+- `app/_temp_report.html` is a scratch file used during PDF report generation/debugging.
 
-### 8. Notes
+## 📄 License
 
-- This service does not manage authentication/authorization for end users — that responsibility stays with Spring Boot. The API key only verifies the request originates from a trusted service.
-- Response fields are defined by each endpoint's Pydantic schema — check `/openapi.json` for the exact current shape before writing DTOs, since fields may evolve.
-- Networking: for production, prefer an internal service URL (VPC/cluster-internal DNS) over exposing this service on the public internet.
-
----
-
-## Future Improvements
-
-- Confidence score for extracted fields
-- Multi-page receipt support
-- Batch receipt processing
-- Multi-currency normalization
-- Receipt history database
-- Receipt duplicate detection
-
----
-
-## License
-
-MIT License
+Add your license of choice here (e.g., MIT, Apache-2.0).
