@@ -104,7 +104,7 @@ A FastAPI-powered backend for scanning receipts, tracking expenses, and getting 
 ```bash
 git clone <your-repo-url>
 cd <repo-folder>
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 playwright install --with-deps chromium
