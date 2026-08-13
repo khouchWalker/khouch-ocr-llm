@@ -144,6 +144,7 @@ def create_app() -> FastAPI:
         pdf_router,
         prefix=api_prefix,
     )
+    
 
     return app
 

@@ -1,0 +1,19 @@
+# Install with:  pip install --no-deps -r requirements-kiri.txt
+#
+# kiri-ocr's own package metadata declares onnxruntime-gpu>=1.15.0 as a
+# dependency, but onnxruntime-gpu has no macOS wheels at all. It isn't
+# actually needed at runtime — kiri-ocr's detector just does
+# `import onnxruntime as ort` and works fine on CPU, which is what the
+# plain `onnxruntime` package (already in requirements.txt) provides.
+#
+# --no-deps skips dependency resolution for this file entirely, so pip
+# never goes looking for onnxruntime-gpu. Every other real dependency
+# kiri-ocr needs (torch, torchvision, opencv-python-headless, pyclipper,
+# shapely, huggingface_hub, safetensors, numpy, Pillow, tqdm, PyYAML) is
+# already installed via requirements.txt.
+#
+# Pinned to 0.2.15 (not left unpinned): an older cached install won't get
+# force-upgraded by an unpinned line, and old versions (e.g. 0.2.2) use a
+# smaller model architecture that mismatches the checkpoint currently
+# hosted on the Hub, causing size-mismatch load errors at runtime.
+kiri-ocr==0.2.15

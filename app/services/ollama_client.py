@@ -1,22 +1,36 @@
 import os
 import re
 import time
-from typing import Optional, Union
+from typing import Optional
 
 import httpx
 
 
 class OllamaClient:
-    def __init__(self):
-        self.url = "https://openrouter.ai/api/v1/chat/completions"
-        self.api_key = os.getenv("OPENROUTER_API_KEY")
-        self.vision_model = "qwen/qwen3-vl-32b-instruct"
-        self.text_model = "qwen/qwen-2.5-7b-instruct"
+    """
+    Talks to a locally-running Ollama server (https://ollama.com), NOT
+    OpenRouter. No API key is needed — Ollama just needs to be running on
+    this machine (or wherever OLLAMA_BASE_URL points) with the required
+    models pulled:
 
-        if not self.api_key:
-            raise RuntimeError(
-                "OPENROUTER_API_KEY environment variable is not set."
-            )
+        ollama pull qwen2.5:7b
+        ollama pull qwen2.5vl:7b   # only needed if vision_model is used
+
+    Configurable via env vars (all optional):
+        OLLAMA_BASE_URL   default: http://localhost:11434
+        OLLAMA_TEXT_MODEL default: qwen2.5:7b
+        OLLAMA_VISION_MODEL default: qwen2.5vl:7b
+    """
+
+    def __init__(self):
+        self.base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+        self.url = f"{self.base_url}/api/chat"
+
+        # NOTE: since Kiri OCR now does OCR (see ocr_service.py), nothing in
+        # this codebase currently calls Ollama with images, so vision_model
+        # is unused today — kept here in case a future service needs it.
+        self.vision_model = os.getenv("OLLAMA_VISION_MODEL", "qwen2.5vl:7b")
+        self.text_model = os.getenv("OLLAMA_TEXT_MODEL", "qwen2.5:7b")
 
     async def generate(
         self,
@@ -27,9 +41,8 @@ class OllamaClient:
         temperature: float = 0,
         top_p: float = 0.1,
         max_tokens: int = 700,
-        response_format: Optional[dict] = None,  # Support OpenRouter JSON Schema
-        provider_sort: Optional[str] = "throughput",
-        **kwargs,  # Gracefully swallow unused kwargs
+        response_format: Optional[dict] = None,  # OpenAI-style {"type": "json_schema", "json_schema": {...}}
+        **kwargs,  # Gracefully swallow unused kwargs (e.g. old provider_sort)
     ) -> str:
         messages = []
 
@@ -37,64 +50,65 @@ class OllamaClient:
         if system:
             messages.append({"role": "system", "content": system})
 
-        # 2. Add user prompt with/without images
+        # 2. Add user prompt. Ollama's native API puts images as raw base64
+        #    strings on the message itself (no data: URI, no content-array
+        #    wrapping like OpenAI/OpenRouter).
+        user_message = {"role": "user", "content": prompt}
         if images:
-            content = [{"type": "text", "text": prompt}]
-            for img_b64 in images:
-                content.append({
-                    "type": "image_url",
-                    "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}
-                })
-            messages.append({"role": "user", "content": content})
-        else:
-            messages.append({"role": "user", "content": prompt})
+            user_message["images"] = images
+        messages.append(user_message)
 
         payload = {
             "model": model or self.text_model,
             "messages": messages,
-            "temperature": temperature,
-            "top_p": top_p,
-            "max_tokens": max_tokens,
+            "stream": False,
+            "options": {
+                "temperature": temperature,
+                "top_p": top_p,
+                "num_predict": max_tokens,
+            },
         }
 
-        # Handle Structured Outputs for OpenRouter
+        # Ollama's structured-output `format` field wants a bare JSON
+        # schema (or the literal string "json"), not the OpenAI
+        # {"type": "json_schema", "json_schema": {...}} envelope. Unwrap it
+        # so existing callers (voice_service, assistant_service) keep
+        # getting enforced JSON output.
         if response_format:
-            payload["response_format"] = response_format
-
-        if provider_sort:
-            payload["provider"] = {"sort": provider_sort}
-
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
+            schema = response_format.get("json_schema", {}).get("schema")
+            payload["format"] = schema if schema else "json"
 
         t0 = time.perf_counter()
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            response = await client.post(self.url, json=payload, headers=headers)
-            elapsed = time.perf_counter() - t0
+        try:
+            async with httpx.AsyncClient(timeout=300.0) as client:
+                response = await client.post(self.url, json=payload)
+                elapsed = time.perf_counter() - t0
 
-            if response.status_code != 200:
-                print("OPENROUTER ERROR RESPONSE:", response.text)
-            response.raise_for_status()
-            data = response.json()
+                if response.status_code != 200:
+                    print("OLLAMA ERROR RESPONSE:", response.text)
+                response.raise_for_status()
+                data = response.json()
+        except httpx.ConnectError as e:
+            raise RuntimeError(
+                f"Could not reach Ollama at {self.base_url}. "
+                f"Is it running? Start it with `ollama serve` "
+                f"(or `ollama run {payload['model']}`)."
+            ) from e
 
-            choice = data["choices"][0]
-            content = choice["message"]["content"]
+        content = data["message"]["content"]
 
-            provider_used = data.get("provider", "unknown")
+        print(
+            f"[Ollama] model={payload['model']} elapsed={elapsed:.2f}s "
+            f"done_reason={data.get('done_reason', 'unknown')}"
+        )
+
+        if data.get("done_reason") == "length":
             print(
-                f"[OpenRouter] model={payload['model']} provider={provider_used} "
-                f"elapsed={elapsed:.2f}s"
+                f"WARNING: Ollama response was truncated (done_reason=length). "
+                f"Consider raising max_tokens (currently {max_tokens})."
             )
 
-            if choice.get("finish_reason") == "length":
-                print(
-                    f"WARNING: OpenRouter response was truncated (finish_reason=length). "
-                    f"Consider raising max_tokens (currently {max_tokens})."
-                )
-
-            return content
+        return content
 
     @staticmethod
     def clean_json(raw: str) -> str:

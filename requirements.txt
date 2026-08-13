@@ -19,7 +19,7 @@ httptools==0.8.0
 httpx==0.28.1
 huggingface_hub==1.24.0
 idna==3.18
-numpy==2.5.1
+numpy
 onnxruntime==1.27.0
 packaging==26.2
 pillow==12.3.0
@@ -46,3 +46,26 @@ websockets==16.1
 jinja2
 playwright
 matplotlib
+
+# --- Kiri OCR (Khmer/English/mixed receipt OCR) -----------------------
+# kiri-ocr itself is installed SEPARATELY, with --no-deps — see
+# requirements-kiri.txt and the note below. It is NOT listed here because
+# pip resolves the full dependency tree for every package in this file,
+# every time, even for already-satisfied packages — and kiri-ocr's own
+# metadata always declares onnxruntime-gpu, which has no macOS wheels.
+# That would make a plain `pip install -r requirements.txt` fail on a
+# fresh machine, every time, regardless of what's already installed.
+#
+# This project already depends on plain `onnxruntime` above (works fine
+# on CPU, which is all Kiri needs on this Apple Silicon dev machine), so
+# onnxruntime-gpu is never actually needed.
+#
+# Install kiri-ocr with:
+#   pip install --no-deps -r requirements-kiri.txt
+torch
+torchvision
+opencv-python-headless
+pyclipper
+shapely
+huggingface_hub
+safetensors

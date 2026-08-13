@@ -12,9 +12,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Set the working directory in the container
 WORKDIR /app
 
-# Copy the requirements file and install dependencies
-COPY requirements.txt .
+# Copy the requirements files and install dependencies
+COPY requirements.txt requirements-kiri.txt .
+
+# Install CPU-only torch/torchvision FIRST, from PyTorch's CPU wheel index.
+# On Linux, pip's default (PyPI) torch/torchvision wheels bundle NVIDIA
+# CUDA/cuDNN/NCCL packages (hundreds of MB) even though this container has
+# no GPU and never will. Installing the CPU build here means it's already
+# satisfied by the time the general requirements.txt install runs below, so
+# pip never reaches for the CUDA build.
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch torchvision
+
 RUN pip install --no-cache-dir -r requirements.txt
+
+# kiri-ocr is installed separately with --no-deps: its own package metadata
+# declares onnxruntime-gpu (no Linux problem here, but it would otherwise
+# pull in ANOTHER redundant GPU stack on top of the CPU-only choice above).
+# Everything it actually needs at runtime is already installed above.
+RUN pip install --no-cache-dir --no-deps -r requirements-kiri.txt
 
 # Copy the FastAPI app files (excludes anything in .dockerignore, e.g. .env, .venv, uploads)
 COPY . .
